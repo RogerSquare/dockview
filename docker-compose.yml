@@ -1,0 +1,8 @@
+services:
+  dockview:
+    build: .
+    ports:
+      - "3200:3200"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped

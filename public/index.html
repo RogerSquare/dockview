@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>dockview</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0a0a0a;
+      color: #e4e4e7;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* ---- Top Bar ---- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      background: #111111;
+      border-bottom: 1px solid #2a2a2a;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .topbar-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #f4f4f5;
+    }
+
+    .topbar-title span {
+      color: #3b82f6;
+    }
+
+    .topbar-metrics {
+      display: flex;
+      gap: 20px;
+      font-size: 13px;
+      color: #a1a1aa;
+    }
+
+    .topbar-metric {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .topbar-metric strong {
+      color: #e4e4e7;
+      font-weight: 600;
+    }
+
+    /* ---- Connection Banner ---- */
+    .connection-banner {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px;
+      background: #7c2d12;
+      color: #fed7aa;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .connection-banner.visible {
+      display: flex;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid #fed7aa;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ---- Main Content ---- */
+    .main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #71717a;
+      margin-bottom: 16px;
+    }
+
+    /* ---- Container Grid ---- */
+    .container-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    @media (min-width: 640px) {
+      .container-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .container-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    /* ---- Container Card ---- */
+    .card {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 10px;
+      padding: 18px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .card-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: #f4f4f5;
+      word-break: break-all;
+    }
+
+    .card-image {
+      font-size: 12px;
+      color: #71717a;
+      margin-top: 2px;
+      word-break: break-all;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      margin-left: 10px;
+    }
+
+    .badge-running  { background: rgba(34,197,94,0.15); color: #22c55e; }
+    .badge-exited   { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .badge-paused   { background: rgba(234,179,8,0.15); color: #eab308; }
+    .badge-created  { background: rgba(59,130,246,0.15); color: #3b82f6; }
+
+    .card-ports {
+      font-size: 12px;
+      color: #a1a1aa;
+      margin-bottom: 14px;
+      min-height: 18px;
+    }
+
+    .card-ports span {
+      display: inline-block;
+      background: #262626;
+      border-radius: 4px;
+      padding: 1px 6px;
+      margin-right: 4px;
+      margin-bottom: 2px;
+      font-family: ui-monospace, 'Cascadia Code', 'Fira Code', monospace;
+      font-size: 11px;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 7px 0;
+      border: 1px solid #2a2a2a;
+      border-radius: 6px;
+      background: #111111;
+      color: #a1a1aa;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .action-btn:hover:not(:disabled) {
+      background: #1e1e1e;
+      color: #e4e4e7;
+      border-color: #3a3a3a;
+    }
+
+    .action-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .action-btn.loading {
+      pointer-events: none;
+      opacity: 0.6;
+    }
+
+    .action-btn.loading .btn-icon {
+      display: none;
+    }
+
+    .action-btn.loading::before {
+      content: '';
+      width: 12px;
+      height: 12px;
+      border: 2px solid #a1a1aa;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .btn-start:hover:not(:disabled) { color: #22c55e; border-color: #22c55e40; }
+    .btn-stop:hover:not(:disabled)  { color: #ef4444; border-color: #ef444440; }
+    .btn-restart:hover:not(:disabled) { color: #3b82f6; border-color: #3b82f640; }
+
+    /* ---- Empty / Error States ---- */
+    .state-message {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 60px 20px;
+      color: #71717a;
+    }
+
+    .state-message .state-icon {
+      font-size: 36px;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+
+    .state-message h3 {
+      font-size: 16px;
+      color: #a1a1aa;
+      margin-bottom: 4px;
+    }
+
+    .state-message p {
+      font-size: 13px;
+    }
+
+    /* ---- System Info Panel ---- */
+    .system-panel {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .system-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .system-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .system-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .system-item label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #71717a;
+      margin-bottom: 6px;
+    }
+
+    .system-item .value {
+      font-size: 14px;
+      color: #e4e4e7;
+      font-weight: 500;
+    }
+
+    .progress-bar-track {
+      width: 100%;
+      height: 8px;
+      background: #262626;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.6s ease;
+    }
+
+    .fill-cpu { background: #3b82f6; }
+    .fill-mem { background: #8b5cf6; }
+    .fill-disk { background: #f59e0b; }
+
+    /* ---- Responsive topbar ---- */
+    @media (max-width: 560px) {
+      .topbar {
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      .topbar-metrics {
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-title"><span>dock</span>view</div>
+    <div class="topbar-metrics" id="topbar-metrics">
+      <div class="topbar-metric">CPU <strong id="top-cpu">--%</strong></div>
+      <div class="topbar-metric">RAM <strong id="top-ram">--%</strong></div>
+      <div class="topbar-metric">Uptime <strong id="top-uptime">--</strong></div>
+    </div>
+  </header>
+
+  <div class="connection-banner" id="connection-banner">
+    <div class="spinner"></div>
+    <span>Reconnecting to server...</span>
+  </div>
+
+  <main class="main">
+    <div class="section-label" id="container-count">Containers</div>
+    <div class="container-grid" id="container-grid">
+      <div class="state-message">
+        <div class="state-icon">&#9634;</div>
+        <h3>Waiting for data</h3>
+        <p>Connecting to Docker daemon...</p>
+      </div>
+    </div>
+
+    <div class="section-label">System</div>
+    <div class="system-panel" id="system-panel">
+      <div class="system-grid">
+        <div class="system-item">
+          <label>CPU</label>
+          <div class="value" id="sys-cpu-model">--</div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill fill-cpu" id="sys-cpu-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="system-item">
+          <label>Memory</label>
+          <div class="value" id="sys-mem-text">--</div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill fill-mem" id="sys-mem-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="system-item">
+          <label>Disk</label>
+          <div class="value" id="sys-disk-text">--</div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill fill-disk" id="sys-disk-bar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="system-item">
+          <label>OS / Kernel</label>
+          <div class="value" id="sys-os">--</div>
+          <div class="value" id="sys-cores" style="font-size:12px;color:#71717a;margin-top:4px">--</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      // ---- State ----
+      var containers = [];
+      var dockerAvailable = true;
+      var loadingActions = {};   // containerId -> Set of actions
+
+      // ---- Socket.IO ----
+      var socket = io({ reconnection: true, reconnectionDelay: 2000, reconnectionDelayMax: 10000 });
+      var banner = document.getElementById('connection-banner');
+
+      socket.on('connect', function () {
+        banner.classList.remove('visible');
+      });
+
+      socket.on('disconnect', function () {
+        banner.classList.add('visible');
+      });
+
+      socket.on('connect_error', function () {
+        banner.classList.add('visible');
+      });
+
+      socket.on('containers:update', function (data) {
+        if (data && data.error) {
+          dockerAvailable = false;
+          containers = [];
+        } else {
+          dockerAvailable = true;
+          containers = Array.isArray(data) ? data : [];
+        }
+        renderContainers();
+      });
+
+      socket.on('system:update', function (data) {
+        if (!data) return;
+        renderSystem(data);
+      });
+
+      // ---- Render Containers ----
+      function renderContainers() {
+        var grid = document.getElementById('container-grid');
+        var countLabel = document.getElementById('container-count');
+
+        if (!dockerAvailable) {
+          countLabel.textContent = 'Containers';
+          grid.innerHTML =
+            '<div class="state-message">' +
+              '<div class="state-icon">&#9888;</div>' +
+              '<h3>Docker not available</h3>' +
+              '<p>Cannot connect to the Docker daemon. Is Docker running?</p>' +
+            '</div>';
+          return;
+        }
+
+        if (containers.length === 0) {
+          countLabel.textContent = 'Containers';
+          grid.innerHTML =
+            '<div class="state-message">' +
+              '<div class="state-icon">&#9634;</div>' +
+              '<h3>No containers found</h3>' +
+              '<p>There are no Docker containers on this host.</p>' +
+            '</div>';
+          return;
+        }
+
+        countLabel.textContent = 'Containers (' + containers.length + ')';
+        var html = '';
+
+        for (var i = 0; i < containers.length; i++) {
+          var c = containers[i];
+          var name = (c.name || c.Names && c.Names[0] || '').replace(/^\//, '');
+          var image = c.image || c.Image || '';
+          var state = normalizeState(c.state || c.State || '');
+          var ports = formatPorts(c.ports || c.Ports || []);
+          var id = c.id || c.Id || '';
+
+          var canStart = state !== 'running';
+          var canStop = state === 'running' || state === 'paused';
+          var canRestart = state === 'running';
+
+          var isStartLoading = isLoading(id, 'start');
+          var isStopLoading = isLoading(id, 'stop');
+          var isRestartLoading = isLoading(id, 'restart');
+
+          html +=
+            '<div class="card">' +
+              '<div class="card-header">' +
+                '<div>' +
+                  '<div class="card-name">' + esc(name) + '</div>' +
+                  '<div class="card-image">' + esc(image) + '</div>' +
+                '</div>' +
+                '<span class="badge badge-' + state + '">' + state + '</span>' +
+              '</div>' +
+              '<div class="card-ports">' + (ports || '<span style="color:#52525b">No ports</span>') + '</div>' +
+              '<div class="card-actions">' +
+                '<button class="action-btn btn-start' + (isStartLoading ? ' loading' : '') + '" ' +
+                  (!canStart || isStartLoading ? 'disabled' : '') +
+                  ' onclick="dockview.action(\'' + esc(id) + '\',\'start\')">' +
+                  '<span class="btn-icon">&#9654;</span>' +
+                '</button>' +
+                '<button class="action-btn btn-stop' + (isStopLoading ? ' loading' : '') + '" ' +
+                  (!canStop || isStopLoading ? 'disabled' : '') +
+                  ' onclick="dockview.action(\'' + esc(id) + '\',\'stop\')">' +
+                  '<span class="btn-icon">&#9632;</span>' +
+                '</button>' +
+                '<button class="action-btn btn-restart' + (isRestartLoading ? ' loading' : '') + '" ' +
+                  (!canRestart || isRestartLoading ? 'disabled' : '') +
+                  ' onclick="dockview.action(\'' + esc(id) + '\',\'restart\')">' +
+                  '<span class="btn-icon">&#8634;</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>';
+        }
+
+        grid.innerHTML = html;
+      }
+
+      function normalizeState(s) {
+        s = s.toLowerCase();
+        if (s === 'running') return 'running';
+        if (s === 'paused') return 'paused';
+        if (s === 'created' || s === 'restarting') return 'created';
+        return 'exited';
+      }
+
+      function formatPorts(ports) {
+        if (!ports || ports.length === 0) return '';
+        var seen = {};
+        var result = '';
+        for (var i = 0; i < ports.length; i++) {
+          var p = ports[i];
+          var text = '';
+          if (typeof p === 'string') {
+            text = p;
+          } else if (p.PublicPort && p.PrivatePort) {
+            text = p.PublicPort + ':' + p.PrivatePort + '/' + (p.Type || 'tcp');
+          } else if (p.PrivatePort) {
+            text = p.PrivatePort + '/' + (p.Type || 'tcp');
+          }
+          if (text && !seen[text]) {
+            seen[text] = true;
+            result += '<span>' + esc(text) + '</span>';
+          }
+        }
+        return result;
+      }
+
+      function isLoading(id, action) {
+        return loadingActions[id] && loadingActions[id].has(action);
+      }
+
+      // ---- Render System ----
+      function renderSystem(data) {
+        var cpu = data.cpu || {};
+        var mem = data.memory || {};
+        var disk = data.disk || {};
+        var os = data.os || {};
+
+        var cpuPct = typeof cpu.usage === 'number' ? cpu.usage : 0;
+        var memPct = typeof mem.usedPercent === 'number' ? mem.usedPercent : 0;
+        var diskPct = typeof disk.usedPercent === 'number' ? disk.usedPercent : 0;
+
+        document.getElementById('top-cpu').textContent = cpuPct.toFixed(0) + '%';
+        document.getElementById('top-ram').textContent = memPct.toFixed(0) + '%';
+        document.getElementById('top-uptime').textContent = formatUptime(os.uptime);
+
+        document.getElementById('sys-cpu-model').textContent = cpu.model || '--';
+        document.getElementById('sys-cpu-bar').style.width = cpuPct + '%';
+
+        var memUsed = formatBytes(mem.used);
+        var memTotal = formatBytes(mem.total);
+        document.getElementById('sys-mem-text').textContent = memUsed + ' / ' + memTotal + ' (' + memPct.toFixed(1) + '%)';
+        document.getElementById('sys-mem-bar').style.width = memPct + '%';
+
+        var diskUsed = formatBytes(disk.used);
+        var diskTotal = formatBytes(disk.total);
+        document.getElementById('sys-disk-text').textContent = diskUsed + ' / ' + diskTotal + ' (' + diskPct.toFixed(1) + '%)';
+        document.getElementById('sys-disk-bar').style.width = diskPct + '%';
+
+        document.getElementById('sys-os').textContent = (os.platform || '--') + ' ' + (os.release || '');
+        document.getElementById('sys-cores').textContent = (cpu.cores || '--') + ' cores';
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes && bytes !== 0) return '--';
+        var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        var i = 0;
+        var val = bytes;
+        while (val >= 1024 && i < units.length - 1) {
+          val /= 1024;
+          i++;
+        }
+        return val.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+      }
+
+      function formatUptime(seconds) {
+        if (!seconds && seconds !== 0) return '--';
+        var d = Math.floor(seconds / 86400);
+        var h = Math.floor((seconds % 86400) / 3600);
+        var m = Math.floor((seconds % 3600) / 60);
+        if (d > 0) return d + 'd ' + h + 'h';
+        if (h > 0) return h + 'h ' + m + 'm';
+        return m + 'm';
+      }
+
+      function esc(str) {
+        var el = document.createElement('span');
+        el.textContent = str;
+        return el.innerHTML;
+      }
+
+      // ---- Container Actions ----
+      function containerAction(containerId, action) {
+        if (!loadingActions[containerId]) {
+          loadingActions[containerId] = new Set();
+        }
+        loadingActions[containerId].add(action);
+        renderContainers();
+
+        fetch('/api/containers/' + encodeURIComponent(containerId) + '/' + action, {
+          method: 'POST'
+        })
+        .then(function (res) {
+          if (!res.ok) {
+            return res.json().then(function (data) {
+              throw new Error(data.error || 'Action failed');
+            });
+          }
+        })
+        .catch(function (err) {
+          console.error('Action error:', err.message);
+        })
+        .finally(function () {
+          if (loadingActions[containerId]) {
+            loadingActions[containerId].delete(action);
+            if (loadingActions[containerId].size === 0) {
+              delete loadingActions[containerId];
+            }
+          }
+          renderContainers();
+        });
+      }
+
+      // ---- Public API ----
+      window.dockview = {
+        action: containerAction
+      };
+    })();
+  </script>
+</body>
+</html>
