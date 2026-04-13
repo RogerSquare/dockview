@@ -1,6 +1,14 @@
 # dockview
 
-**Lightweight Docker homelab dashboard with real-time container monitoring.**
+> Lightweight Docker homelab dashboard — real-time container monitoring without Portainer's footprint.
+
+**Live demo:** `docker run -d --name dockview -p 3000:3000 -v /var/run/docker.sock:/var/run/docker.sock ...` (full instructions below)
+**Stack:** TypeScript · Express 5 · Socket.io · `dockerode` (Docker socket client) · vanilla JS frontend (no framework)
+**Status:** Active
+
+## What's interesting technically
+
+Talks to the Docker daemon via `/var/run/docker.sock` directly using `dockerode` — no shelling out to `docker ps`, no parsing CLI output. The socket is *the API*, and treating it that way makes the dashboard's container start/stop/inspect operations identical to what the Docker CLI itself does, just over HTTP. Real-time updates ride on Socket.io subscriptions to Docker's event stream, so you see container state changes the instant they happen, not on a polling interval.
 
 A single-page web dashboard for managing Docker containers. See what's running, start and stop containers, monitor system resources -- all from a clean, dark-themed interface with live updates.
 
